@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Building Civic Meetings — Matthew Stein</title>
+  <meta name="description" content="How I built a chat and RAG app over thousands of city council meeting transcripts, and what it means for unlocking your sales call recordings.">
+  <link rel="icon" type="image/png" href="/assets/images/logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/style.css">
+</head>
+<body>
+  <div class="site-wrapper">
+    <header class="site-header">
+      <div class="container site-header__inner">
+        <a href="/" class="site-logo" aria-label="Matthew Stein home">
+          <img src="/assets/images/logo.png" alt="Matthew Stein">
+        </a>
+        <button class="nav-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
+        <nav class="site-nav" id="site-nav" aria-label="Main navigation">
+          <ul>
+            <li><a href="/marketing-technologist/">Marketing Technologist</a></li>
+            <li><a href="/blog/" aria-current="page">Writing</a></li>
+            <li><a href="http://www.matthewsteinphotography.com/resume" target="_blank" rel="noopener">Resume</a></li>
+            <li><a href="/contact/">Contact</a></li>
+          </ul>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <article class="container container--narrow blog-post">
+        <div class="blog-post__header-image">
+          <img src="/assets/images/blog/building-civic-meetings-hero.png" alt="The Civic Meetings homepage: a headline reading &quot;Ask your local government meetings anything,&quot; a search box, and a sample AI answer with sourced quotes and video timestamps.">
+        </div>
+        <h1>Building Civic Meetings: Ask your local government meetings anything</h1>
+        <div class="blog-meta">
+          <time datetime="2026-12-09">December 9, 2026</time> · by Matthew Stein
+        </div>
+
+        <p><a href="https://civic-meetings.chefmattrock.com/" target="_blank" rel="noopener">Civic meetings</a> showcases how you can use chat and <a href="https://en.wikipedia.org/wiki/Retrieval-augmented_generation" target="_blank" rel="noopener">RAG</a> together to get value out of large databases of meeting transcripts. The direct business analogy is to sales call recordings. How many companies have tens of thousands of hours of sales calls recorded, but they're trapped away somewhere?</p>
+
+        <p>That's a goldmine of data you already own. So how do you unlock it?</p>
+
+        <h2>Start with the data.</h2>
+
+        <p>I needed a huge data set to work with, and didn’t happen to have 10,000 sales calls hanging around. Fortunately, most towns already stream their city council meetings on YouTube. Since I’m in Massachusetts, I started here. At launch, I covered 524 Massachusetts towns, about 200 YouTube channels, and 1,085 transcribed meetings.</p>
+
+        <p>I built a pipeline to find each town's channel, scoring confidence on the match, then sending low-confidence matches to me for review. After I identified the channels, I started pulling videos. It worked like this:</p>
+
+        <p>Compile a list of the videos. Check to see if it has captions; 88% of them did not. Rip the audio and run it through a local lightweight transcription model. Keep the transcript and toss the audio. I held a bake-off between three transcription engines: <a href="https://github.com/SYSTRAN/faster-whisper" target="_blank" rel="noopener">faster-whisper</a> (large-v3-turbo, int8, CPU), <a href="https://github.com/ggml-org/whisper.cpp" target="_blank" rel="noopener">whisper.cpp</a> (large-v3-turbo, Metal GPU), and OpenAI's hosted <a href="https://platform.openai.com/docs/guides/speech-to-text" target="_blank" rel="noopener">whisper-1</a> API as the baseline. The winner ran at 28x real time, versus 4x for the runner-up.</p>
+
+        <p>The captions that did exist were messy, like the transcript that opened with “Thank you” repeated for three and a half minutes. The lesson there is free data isn't always free because you pay in cleanup. So I kept a plan B for every paid dependency.</p>
+
+        <h2>Storing it on a budget.</h2>
+
+        <p>Cost must always be a consideration. Transcripts totaled 876,000 lines, which I chopped into 25,000 time-stamped passages, then converted into embeddings. I needed search to match the meaning, not just the words. I used <a href="https://www.postgresql.org/" target="_blank" rel="noopener">Postgres</a> with a <a href="https://github.com/pgvector/pgvector" target="_blank" rel="noopener">vector add-on</a> instead of a dedicated vector database, which means one tool on a server for roughly $20 / month.</p>
+
+        <p>I stored the raw transcripts separately from the passages. That lets me re-chunk later without re-downloading anything. The first 17,700 passages cost exactly 21 cents to embed. The lesson here: cost controls depend on early architecture decisions. Don't over-spend for scale you don't need yet.</p>
+
+        <h2>How do users know it works?</h2>
+
+        <p>If you want confidence in the system, you've got to show your work. Every answer cites its source video and links to the time in the video where the topic came up. Anyone can verify an answer in one click.</p>
+
+        <h2>How do I make it usable?</h2>
+
+        <p>A chat box on a blank page tells a first-time visitor nothing. I built a front door homepage with a plain language headline, a live input box they can try right away with 3 example questions, and a preview of sample output.</p>
+
+        <figure class="blog-post__figure">
+          <img src="/assets/images/blog/building-civic-meetings-tree-planting.png" alt="A Civic Meetings chat answer to the question &quot;Which cities discussed tree planting, arborists, or urban forestry programs?&quot; showing a summary for Salem, MA, with an expandable list of sources that includes a transcript excerpt and a link to watch the video at 52:09." width="815" height="656" loading="lazy">
+        </figure>
+
+        <h2>How do I keep it secure?</h2>
+
+        <p>The main risk of a public app, with paid AI behind it, is strangers running up the bill. Each visitor gets a limited number of questions for free. Trusted people get a bypass, and anyone else can request more usage by email.</p>
+
+        <p>The server has no open door. It connects outward through a <a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/" target="_blank" rel="noopener">Cloudflare tunnel</a>, and the firewall only allows admin logins. The original homepage was just a login page, but that blocked the visitors I wanted. I removed that from the default set up. Instead, I chose to give away a free limited number of queries, then gate usage beyond there. People won't sign up to use something they don't understand or can’t see how it works.</p>
+
+        <h2>What this means for GTM systems.</h2>
+
+        <p>Swap city council meetings for sales calls and the same problems apply: where the recordings live, how to store and search them affordably, how to trust the answers, whether reps will use it, and who may see a call with a customer's name in it. The payoff questions like which deals mentioned this competitor last quarter and what did we say get answered in seconds with a link to the moment in the call.</p>
+
+        <p>Yes, lots of companies offer you the ability to do this with your sales calls, like <a href="https://www.gong.io/" target="_blank" rel="noopener">Gong</a> or <a href="https://www.salesloft.com/" target="_blank" rel="noopener">Salesloft</a>. But you are still limited by their systems.</p>
+
+        <p>If you build it yourself, you can combine whatever else you want in there. Imagine a marketing team being able to upload all of their blog posts, sales enablement materials, and content from website pages, then asking AI: “What are the top questions asked by prospects that we haven't answered in our written materials yet?”</p>
+
+        <p>That’s one way to leverage AI and unlock your team’s creativity.</p>
+
+        <p>Want this for your calls? <a href="/contact/">Book an assessment today.</a></p>
+
+        <h3>Launch Numbers:</h3>
+
+        <ul>
+          <li>524 municipalities; 221 with channel discovery complete; about 200 channels verified.</li>
+          <li>9,040 videos: 7,943 with no captions (88%), 1,085 transcribed, covering 35 towns.</li>
+          <li>876,066 transcript lines; 25,336 passages; about 66M characters of searchable text.</li>
+          <li>About 1,124 hours of audio (estimated from each video's last timestamp).</li>
+          <li>Embedding cost: 17,706 passages for $0.21 (from the embedding run log, not the full launch set).</li>
+          <li>Speech-to-text bakeoff: <a href="https://github.com/ggml-org/whisper.cpp" target="_blank" rel="noopener">whisper.cpp</a> 28x real time vs. <a href="https://github.com/SYSTRAN/faster-whisper" target="_blank" rel="noopener">faster-whisper</a> 4x (15-minute clips on an M4 Pro).</li>
+        </ul>
+
+        <div class="blog-tags">Tags: AI, RAG, GTM-Engineering, sales calls</div>
+        <p><a href="/blog/">&larr; Back to Blog</a></p>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <ul class="social-links" aria-label="Social media">
+          <li><a href="https://www.facebook.com/10154030008410417" target="_blank" rel="noopener" aria-label="Facebook"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 8h3V4h-3c-2.8 0-5 2.2-5 5v2H6v4h3v8h4v-8h3.1L16 12h-3V9c0-.6.4-1 1-1z"/></svg></a></li>
+          <li><a href="https://www.linkedin.com/in/steinmatthew" target="_blank" rel="noopener" aria-label="LinkedIn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.98 3.5C4.98 4.88 3.87 6 2.5 6S0 4.88 0 3.5 1.12 1 2.5 1s2.48 1.12 2.48 2.5zM.5 8.5h4V24h-4V8.5zM8.5 8.5h3.8v2.1h.1c.5-1 1.8-2.1 3.7-2.1 4 0 4.7 2.6 4.7 6V24h-4v-7.1c0-1.7 0-3.8-2.3-3.8s-2.7 1.8-2.7 3.7V24h-4V8.5z"/></svg></a></li>
+          <li><a href="https://twitter.com/Chefmattrock" target="_blank" rel="noopener" aria-label="Twitter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a></li>
+          <li><a href="https://medium.com/@chefmattrock" target="_blank" rel="noopener" aria-label="Medium"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.4 12L21 4.6V3H3v1.6L10.6 12 3 19.4V21h18v-1.6L13.4 12z"/></svg></a></li>
+          <li><a href="https://instagram.com/chefmattrock" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2c2.7 0 3 0 4.1.1 1 0 1.6.2 2 .3.5.2.9.5 1.3.9s.7.8.9 1.3c.1.4.3 1 .3 2.1.1 1.1.1 1.4.1 4.1s0 3-.1 4.1c0 1-.2 1.6-.3 2-.2.5-.5.9-.9 1.3s-.8.7-1.3.9c-.4.1-1 .3-2.1.3-1.1.1-1.4.1-4.1.1s-3 0-4.1-.1c-1 0-1.6-.2-2-.3-.5-.2-.9-.5-1.3-.9s-.7-.8-.9-1.3c-.1-.4-.3-1-.3-2.1-.1-1.1-.1-1.4-.1-4.1s0-3 .1-4.1c0-1 .2-1.6.3-2 .2-.5.5-.9.9-1.3s.8-.7 1.3-.9c.4-.1 1-.3 2.1-.3 1.1-.1 1.4-.1 4.1-.1M12 0C9.3 0 8.9 0 7.8.1 6.7.1 6 .3 5.4.5c-.7.3-1.3.6-1.8 1.2C3 2.2 2.7 2.8 2.5 3.4 2.3 4 2.1 4.7 2.1 5.8 2 6.9 2 7.3 2 10s0 3.1.1 4.2c0 1.1.2 1.8.4 2.4.2.7.5 1.3 1.1 1.9.6.6 1.2.9 1.8 1.1.6.2 1.3.4 2.4.4 1.1.1 1.5.1 4.2.1s3.1 0 4.2-.1c1.1 0 1.8-.2 2.4-.4.7-.2 1.3-.5 1.9-1.1.6-.6.9-1.2 1.1-1.8.2-.6.4-1.3.4-2.4.1-1.1.1-1.5.1-4.2s0-3.1-.1-4.2c0-1.1-.2-1.8-.4-2.4-.2-.7-.5-1.3-1.1-1.9-.6-.6-1.2-.9-1.8-1.1C18 2.3 17.3 2.1 16.2 2.1 15.1 2 14.7 2 12 2zm0 5.8a4.2 4.2 0 100 8.4 4.2 4.2 0 000-8.4zm0 6.9a2.7 2.7 0 110-5.4 2.7 2.7 0 010 5.4zm5.4-9.2a1 1 0 11-2 0 1 1 0 012 0z"/></svg></a></li>
+          <li><a href="https://www.flickr.com/people/chefmattrock/" target="_blank" rel="noopener" aria-label="Flickr"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="3.5"/><circle cx="16" cy="12" r="3.5"/></svg></a></li>
+        </ul>
+      </div>
+    </footer>
+  </div>
+  <script src="/assets/js/nav.js"></script>
+</body>
+</html>

@@ -1,2 +1,4 @@
 blog/building-civic-meetings/outline.md
 .DS_Store
+blog/building-civic-meetings/*.md
+blog/building-civic-meetings/*.png
