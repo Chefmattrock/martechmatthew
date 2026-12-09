@@ -446,11 +446,16 @@ main {
   margin-bottom: 1.5rem;
 }
 
+/* Every image inside a blog post: 1px border (same as the header), 15px rounded corners */
+.blog-post img {
+  border: 1px solid var(--color-border);
+  border-radius: 15px;
+}
+
 .blog-post__header-image img {
   width: 100%;
   max-height: 400px;
   object-fit: cover;
-  border-radius: 2px;
 }
 
 .blog-post__figure {
@@ -459,8 +464,6 @@ main {
 
 .blog-post__figure img {
   width: 100%;
-  border: 1px solid var(--color-border);
-  border-radius: 2px;
 }
 
 .blog-post h2 {
